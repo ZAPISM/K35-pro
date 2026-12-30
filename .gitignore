@@ -1,0 +1,25 @@
+# Local data, secrets, and runtime state
+data/
+*.db
+*.db-wal
+*.db-shm
+*.key
+.env
+.env.*
+*.log
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Frontend build output and dependencies
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
