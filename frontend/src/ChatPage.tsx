@@ -77,6 +77,10 @@ export function ChatPage({ ctx, navState, onNav, onActivity }: {
 }) {
   const [runs, setRuns] = useState<any[]>([]);
   const [workflows, setWorkflows] = useState<any[]>([]);
+  const [providers, setProviders] = useState<any[]>([]);
+  const [modelChoice, setModelChoice] = useState<string>(() => {
+    try { return localStorage.getItem('k35_chat_model') || 'simulator'; } catch { return 'simulator'; }
+  });
   const [activeId, setActiveId] = useState<number | null>(navState?.new ? null : (navState?.run ? Number(navState.run) : null));
   const [run, setRun] = useState<any | null>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
@@ -89,14 +93,59 @@ export function ChatPage({ ctx, navState, onNav, onActivity }: {
   const [copied, setCopied] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const listSeq = useRef(0);
 
   const loadLists = useCallback(async () => {
+    const seq = ++listSeq.current;
     const [r, w] = await Promise.all([api.get('/api/runs?limit=100'), api.get('/api/workflows')]);
-    setRuns(r.data || []);
-    setWorkflows(w.data || []);
-    setWorkflowId(prev => prev || (w.data?.[0] ? String(w.data[0].id) : ''));
-    return (r.data || []) as any[];
+    const runsData = (r.data || []) as any[];
+    const wfData = (w.data || []) as any[];
+    // A newer refresh supersedes this one; never let an older list overwrite a choice.
+    if (seq !== listSeq.current) return runsData;
+    setRuns(runsData);
+    setWorkflows(wfData);
+    setWorkflowId(prev => {
+      // Keep a previous choice only while that workflow still exists in this workspace.
+      if (prev && wfData.some((x: any) => String(x.id) === String(prev))) return prev;
+      const preferred = wfData.find((x: any) => x.category === 'demo') || wfData[0];
+      return preferred ? String(preferred.id) : '';
+    });
+    return runsData;
   }, []);
+
+  // Provider/model catalog is relatively static; load once per workspace.
+  useEffect(() => {
+    let alive = true;
+    api.get('/api/providers').then((r: any) => { if (alive) setProviders(r.data || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [ctx.workspace?.id]);
+
+  useEffect(() => {
+    try { localStorage.setItem('k35_chat_model', modelChoice); } catch { /* ignore */ }
+  }, [modelChoice]);
+
+  const modelGroups = useMemo(() => {
+    const free: any[] = [];
+    const yours: any[] = [];
+    providers.filter((p: any) => p.enabled && p.kind !== 'simulator').forEach((p: any) => {
+      const keyless = p.kind === 'openai_compatible_free' && (p.base_url || '').includes('text.pollinations.ai');
+      (p.models || []).forEach((m: any) => {
+        const opt = {
+          value: `${p.id}::${m.id}`, providerId: p.id, model: m.id,
+          label: m.label || m.id, provider: p.name,
+          free: p.kind === 'openai_compatible_free', keyless,
+        };
+        (p.kind === 'openai_compatible_free' ? free : yours).push(opt);
+      });
+    });
+    return { free, yours };
+  }, [providers]);
+
+  const selectedModel = useMemo(() => {
+    if (modelChoice === 'simulator') return { sim: true, keyless: false, label: 'K35 Simulation Engine' };
+    const all = [...modelGroups.free, ...modelGroups.yours];
+    return all.find((o: any) => o.value === modelChoice) || { sim: true, keyless: false, label: 'K35 Simulation Engine' };
+  }, [modelChoice, modelGroups]);
 
   const loadRun = useCallback(async (id: number) => {
     const [d, a] = await Promise.all([
@@ -149,7 +198,17 @@ export function ChatPage({ ctx, navState, onNav, onActivity }: {
     if (!goal || !workflowId) return;
     setSending(true); setErr('');
     try {
-      const r: any = await api.post('/api/runs', { workflow_id: Number(workflowId), objective: goal, simulation: true });
+      const chosen = modelChoice === 'simulator'
+        ? null
+        : [...modelGroups.free, ...modelGroups.yours].find((o: any) => o.value === modelChoice);
+      // A stale/unknown choice safely falls back to the labeled simulator.
+      const useSim = modelChoice === 'simulator' || !chosen;
+      if (modelChoice !== 'simulator' && !chosen) setModelChoice('simulator');
+      const model_ref = chosen ? { provider_id: chosen.providerId, model: chosen.model } : undefined;
+      const r: any = await api.post('/api/runs', {
+        workflow_id: Number(workflowId), objective: goal,
+        simulation: useSim, ...(model_ref ? { model_ref } : {}),
+      });
       setText('');
       await loadLists();
       selectRun(r.data.id);
@@ -295,18 +354,38 @@ export function ChatPage({ ctx, navState, onNav, onActivity }: {
           />
           <div className="composer-bar">
             <div className="composer-left">
-              <select className="composer-select" value={workflowId} onChange={e => setWorkflowId(e.target.value)} title="Workflow">
+              <select className="composer-select composer-task-select" value={workflowId} onChange={e => setWorkflowId(e.target.value)} title="Task workflow" aria-label="Task workflow">
                 {workflows.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
-              <span className="mode-tag"><span className="status-lamp"/> SIMULATED</span>
-              {selectedWorkflow && <span className="composer-meta">{selectedWorkflow.node_count} nodes</span>}
+              <select className="composer-select composer-model-select" value={modelChoice} onChange={e => setModelChoice(e.target.value)} title="AI model" aria-label="AI model">
+                <optgroup label="Simulation - no key">
+                  <option value="simulator">K35 Simulation Engine</option>
+                </optgroup>
+                {modelGroups.free.length > 0 && <optgroup label="Free models">
+                  {modelGroups.free.map((o: any) => <option key={o.value} value={o.value}>{o.label} - {o.provider}{o.keyless ? ' (no key)' : ''}</option>)}
+                </optgroup>}
+                {modelGroups.yours.length > 0 && <optgroup label="Your connected providers">
+                  {modelGroups.yours.map((o: any) => <option key={o.value} value={o.value}>{o.label} - {o.provider}</option>)}
+                </optgroup>}
+              </select>
+              <span className={cx('mode-tag', !selectedModel.sim && 'mode-tag-live')}>
+                <span className="status-lamp" />{selectedModel.sim ? 'SIMULATED' : 'LIVE'}
+              </span>
+              {selectedWorkflow && <span className="composer-meta">{selectedWorkflow.node_count} steps</span>}
             </div>
             <button className="send-btn" disabled={sending || !text.trim() || !workflowId} onClick={() => startRun(text)} title="Start run">
               <Icon name="arrowUp" size={18} />
             </button>
           </div>
         </div>
-        <div className="composer-hint">Enter to start a new run - Shift+Enter for a new line - Each run is persisted with its full audit trail</div>
+        <div className="composer-hint">
+          {selectedModel.sim
+            ? 'Simulation runs locally with clearly labeled outputs and no external calls.'
+            : selectedModel.keyless
+              ? 'Keyless free gateway: the anonymous tier is rate limited (about one request per 45s), so a full team run can be slow. Use the Quick Research Brief task for a shorter run.'
+              : 'Live model calls use your connected provider and its stored key; usage and cost are recorded.'}
+          {' '}Enter to start - Shift+Enter for a new line - every run keeps its full audit trail.
+        </div>
       </div>
     </section>
 

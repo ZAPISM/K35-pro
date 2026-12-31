@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, fmtDate, fmtShort, fmtMoney, fmtMs, statusTone, relative, getSession, setSession } from './api';
 import { Icon } from './icons';
 import { ChatPage } from './ChatPage';
@@ -274,10 +275,12 @@ function TeamsPage({ctx}:{ctx:Dict}) {
               <td className="muted small">{m.agent?.model || '-'}{m.agent?.simulated ? <span className="pill-sim" style={{marginLeft:6}}>SIM</span>:''}</td>
               <td><Input value={m.responsibilities||''} onChange={e=>{ const ms=selected.members.map((x:any)=>x.id===m.id?{...x,responsibilities:e.target.value}:x); setSelected({...selected,members:ms}); }} onBlur={e=>updateMember(m.id,{responsibilities:e.target.value})} /></td>
               <td className="muted small">{(m.agent?.tools||[]).slice(0,3).join(', ') || '-'}</td>
-              <td className="row" style={{justifyContent:'flex-end'}}>
-                <button className="icon-btn" title="Move up" onClick={()=>moveMember(m.id,-1)}><Icon name="arrowUp" size={14} /></button>
-                <button className="icon-btn" title="Move down" onClick={()=>moveMember(m.id,1)}><Icon name="chevronDown" size={14} /></button>
-                <button className="icon-btn danger" title="Remove" onClick={()=>removeMember(m.id)}><Icon name="close" size={14} /></button>
+              <td>
+                <div className="row cell-actions">
+                  <button className="icon-btn" title="Move up" onClick={()=>moveMember(m.id,-1)}><Icon name="arrowUp" size={14} /></button>
+                  <button className="icon-btn" title="Move down" onClick={()=>moveMember(m.id,1)}><Icon name="chevronDown" size={14} /></button>
+                  <button className="icon-btn danger" title="Remove" onClick={()=>removeMember(m.id)}><Icon name="close" size={14} /></button>
+                </div>
               </td>
             </tr>))}
           </tbody></table></div>
@@ -791,11 +794,13 @@ function ToolsPage({ctx}:{ctx:Dict}) {
           <td><Badge status={t.enabled ? t.connection_status : 'disabled'} label={t.enabled ? t.connection_status : 'disabled'} /></td>
           <td>{t.requires_approval ? <Badge status="warning" label="required"/> : <span className="muted small">no</span>}</td>
           <td className="muted small">{(t.allowed_roles||[]).join(', ') || 'all'}</td>
-          <td className="muted small">{t.execution_count||0} - {t.success_rate==null?'-':Math.round(t.success_rate*100)+'% ok'}</td>
-          <td className="row" style={{justifyContent:'flex-end'}}>
-            <Btn small onClick={()=>toggle(t,{enabled: !t.enabled})}>{t.enabled?'Disable':'Enable'}</Btn>
-            <Btn small onClick={()=>toggle(t,{requires_approval: !t.requires_approval})}>{t.requires_approval?'Approval on':'Approval off'}</Btn>
-            <Btn small kind="soft" onClick={()=>test(t)} disabled={busy===t.id}>{busy===t.id?'Testing...':'Test'}</Btn>
+          <td className="muted small">{t.execution_count ? <>{t.execution_count} run{t.execution_count===1?'':'s'}, {Math.round((t.success_rate||0)*100)}% ok</> : 'No runs yet'}</td>
+          <td>
+            <div className="row cell-actions">
+              <Btn small onClick={()=>toggle(t,{enabled: !t.enabled})}>{t.enabled?'Disable':'Enable'}</Btn>
+              <Btn small onClick={()=>toggle(t,{requires_approval: !t.requires_approval})}>{t.requires_approval?'Approval on':'Approval off'}</Btn>
+              <Btn small kind="soft" onClick={()=>test(t)} disabled={busy===t.id}>{busy===t.id?'Testing...':'Test'}</Btn>
+            </div>
           </td>
         </tr>))}
       </tbody></table></div>
@@ -892,18 +897,49 @@ function DeploymentsPage({ctx}:{ctx:Dict}) {
   </div>;
 }
 
+const KIND_PRESETS: Record<string, {base_url:string; default_model:string; name?:string}> = {
+  openai_compatible: {base_url:'https://api.openai.com/v1', default_model:'gpt-4o-mini'},
+  openai_compatible_free: {base_url:'https://gen.pollinations.ai/v1', default_model:'nvidia/nemotron-3.5-lightning', name:'Free Models (Pollinations)'},
+  anthropic: {base_url:'https://api.anthropic.com', default_model:'claude-3-5-haiku-latest'},
+  gemini: {base_url:'https://generativelanguage.googleapis.com', default_model:'gemini-2.0-flash'},
+  ollama: {base_url:'http://127.0.0.1:11434', default_model:'qwen2.5:7b'},
+  simulator: {base_url:'', default_model:'k35-sim-1', name:'K35 Simulation Engine'},
+};
+
 function SettingsPage({ctx, onCtxChange}:{ctx:Dict; onCtxChange:()=>void}) {
   const [providersList, setProvidersList] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [health, setHealth] = useState<any>(null);
   const [err, setErr] = useState('');
   const [newProv, setNewProv] = useState({name:'', kind:'openai_compatible', base_url:'https://api.openai.com/v1', default_model:'gpt-4o-mini', api_key:''});
+  const applyKind = (kind:string) => {
+    const preset = KIND_PRESETS[kind] || KIND_PRESETS.openai_compatible;
+    // A key entered for one provider must never be sent to a different host.
+    setNewProv(prev => ({...prev, kind, base_url: preset.base_url, default_model: preset.default_model, name: prev.name || preset.name || '', api_key: ''}));
+  };
   const session = getSession();
   const load = async ()=>{ const [p,m,h] = await Promise.all([api.get('/api/providers'), api.get('/api/me'), api.get('/api/health')]); setProvidersList(p.data||[]); setUsers(m.data?.users||[]); setHealth(h.runtime ? h : h.data); };
   useEffect(()=>{ load().catch((e:any)=>setErr(e.message)); }, [ctx.workspace?.id]);
   const testProv = async (id:number) => { try { const r:any = await api.post(`/api/providers/${id}/test`, {}); alert(`Status: ${r.data.status}\n${r.data.status_message}\nLatency: ${r.data.latency_ms}ms`); await load(); } catch(e:any){ setErr(e.message);} };
   const saveProv = async (id:number, patch:Dict) => { await api.put(`/api/providers/${id}`, patch); await load(); };
   const addProv = async () => { try { await api.post('/api/providers', newProv); setNewProv({name:'',kind:'openai_compatible',base_url:'https://api.openai.com/v1',default_model:'gpt-4o-mini',api_key:''}); await load(); } catch(e:any){ setErr(e.message);} };
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editForm, setEditForm] = useState({api_key:'', base_url:'', default_model:'', enabled:true, clearKey:false});
+  const [savingEdit, setSavingEdit] = useState(false);
+  const editProvider = providersList.find((p:any)=>p.id===editId) || null;
+  const openEdit = (p:any) => { setErr(''); setEditId(p.id); setEditForm({api_key:'', base_url:p.base_url||'', default_model:p.default_model||'', enabled:!!p.enabled, clearKey:false}); };
+  const saveEdit = async () => {
+    if (editId == null) return;
+    setSavingEdit(true); setErr('');
+    try {
+      const patch: Dict = { base_url: editForm.base_url.trim(), default_model: editForm.default_model.trim(), enabled: editForm.enabled };
+      if (editForm.api_key.trim()) patch.api_key = editForm.api_key.trim();
+      if (editForm.clearKey) patch.clear_api_key = true;
+      await api.put(`/api/providers/${editId}`, patch);
+      setEditId(null);
+      await load();
+    } catch(e:any) { setErr(e.message); } finally { setSavingEdit(false); }
+  };
   return <div className="page">
     <PageHead title="Settings" sub="Workspace identity, RBAC context, and model provider configuration." />
     {err && <div className="banner banner-bad">{err}</div>}
@@ -920,7 +956,7 @@ function SettingsPage({ctx, onCtxChange}:{ctx:Dict; onCtxChange:()=>void}) {
       <Card title="Add model provider" sub="API keys are encrypted server-side and never returned to the browser.">
         <div className="grid-2">
           <Field label="Name"><Input value={newProv.name} onChange={e=>setNewProv({...newProv,name:e.target.value})} placeholder="My provider" /></Field>
-          <Field label="Kind"><Select value={newProv.kind} onChange={e=>setNewProv({...newProv,kind:e.target.value})}><option value="openai_compatible">OpenAI-compatible</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option><option value="ollama">Ollama (local)</option><option value="simulator">Simulator</option></Select></Field>
+          <Field label="Kind"><Select value={newProv.kind} onChange={e=>applyKind(e.target.value)}><option value="openai_compatible">OpenAI-compatible</option><option value="openai_compatible_free">Free models (OpenAI-compatible)</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option><option value="ollama">Ollama (local)</option><option value="simulator">Simulator</option></Select></Field>
         </div>
         <div className="grid-2">
           <Field label="Base URL"><Input value={newProv.base_url} onChange={e=>setNewProv({...newProv,base_url:e.target.value})} /></Field>
@@ -938,10 +974,13 @@ function SettingsPage({ctx, onCtxChange}:{ctx:Dict; onCtxChange:()=>void}) {
           <td className="small mono">{p.base_url || '-'}</td>
           <td className="small mono">{p.default_model || '-'}</td>
           <td><Badge status={p.enabled ? p.status : 'disabled'} label={p.enabled ? p.status : 'disabled'} /></td>
-          <td className="small muted">{p.has_api_key ? 'stored (encrypted)' : (p.kind==='simulator' || p.kind==='ollama' ? 'not required' : 'missing')}</td>
-          <td className="row" style={{justifyContent:'flex-end'}}>
-            <Btn small onClick={()=>saveProv(p.id,{enabled: !p.enabled})}>{p.enabled?'Disable':'Enable'}</Btn>
-            <Btn small kind="soft" onClick={()=>testProv(p.id)}>Test</Btn>
+          <td className="small muted">{p.has_api_key ? 'stored (encrypted)' : (p.kind==='simulator' || p.kind==='ollama' ? 'not required' : (p.kind==='openai_compatible_free' ? ((p.base_url||'').includes('text.pollinations.ai') ? 'not required' : 'free key') : 'missing'))}</td>
+          <td>
+            <div className="row cell-actions">
+              <Btn small kind="soft" onClick={()=>openEdit(p)}>Edit</Btn>
+              <Btn small onClick={()=>saveProv(p.id,{enabled: !p.enabled})}>{p.enabled?'Disable':'Enable'}</Btn>
+              <Btn small kind="soft" onClick={()=>testProv(p.id)}>Test</Btn>
+            </div>
           </td>
         </tr>))}
       </tbody></table></div>
@@ -955,6 +994,29 @@ function SettingsPage({ctx, onCtxChange}:{ctx:Dict; onCtxChange:()=>void}) {
         <span>Logical CPUs</span><strong>{health?.runtime?.cpus ?? '-'}</strong>
       </div>
     </div>
+    {editProvider && <Modal title={`Edit provider - ${editProvider.name}`} onClose={()=>setEditId(null)}>
+      <div style={{display:'grid', gap:12}}>
+        <Field label="Base URL"><Input value={editForm.base_url} onChange={e=>setEditForm({...editForm, base_url:e.target.value})} /></Field>
+        <Field label="Default model"><Input value={editForm.default_model} onChange={e=>setEditForm({...editForm, default_model:e.target.value})} /></Field>
+        <Field label="API key">
+          <Input type="password" autoComplete="off" value={editForm.api_key}
+            placeholder={editProvider.has_api_key ? 'Key stored encrypted - leave blank to keep it' : 'No key stored - paste to add one'}
+            onChange={e=>setEditForm({...editForm, api_key:e.target.value, clearKey:false})} />
+        </Field>
+        {editProvider.has_api_key && <label className="row" style={{gap:8, fontSize:12, color:'var(--ink-2)'}}>
+          <input type="checkbox" checked={editForm.clearKey} onChange={e=>setEditForm({...editForm, clearKey:e.target.checked, api_key: e.target.checked ? '' : editForm.api_key})} />
+          Remove the stored key
+        </label>}
+        <label className="row" style={{gap:8, fontSize:12, color:'var(--ink-2)'}}>
+          <input type="checkbox" checked={editForm.enabled} onChange={e=>setEditForm({...editForm, enabled:e.target.checked})} />
+          Provider enabled (used for runs and model routing)
+        </label>
+        <div className="row" style={{justifyContent:'flex-end', gap:8, marginTop:4}}>
+          <Btn kind="ghost" onClick={()=>setEditId(null)}>Cancel</Btn>
+          <Btn kind="primary" onClick={saveEdit} disabled={savingEdit}>{savingEdit ? 'Saving...' : 'Save changes'}</Btn>
+        </div>
+      </div>
+    </Modal>}
   </div>;
 }
 
@@ -965,6 +1027,83 @@ function parseHash(): {page: Page; params: Dict} {
   const params: Dict = {};
   if (qs) new URLSearchParams(qs).forEach((v,k)=>params[k]=v);
   return {page, params};
+}
+
+type RunAction = 'open' | 'rename' | 'replay' | 'archive' | 'unarchive' | 'delete';
+
+function SidebarRunItem({ run, active, onAction }: { run: any; active: boolean; onAction: (a: RunAction, r: any) => void }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const kebabRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const title = (run.title || '').trim() || run.objective || run.workflow_name || `Run #${run.id}`;
+
+  const close = () => setOpen(false);
+  const toggle = () => {
+    if (open) { setOpen(false); return; }
+    const rect = kebabRef.current?.getBoundingClientRect();
+    const width = 188;
+    if (rect) {
+      const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+      setPos({ top: rect.bottom + 6, left });
+    }
+    setOpen(true);
+  };
+
+  useLayoutEffect(() => {
+    if (!open || !pos || !menuRef.current) return;
+    const h = menuRef.current.offsetHeight;
+    if (pos.top + h > window.innerHeight - 8) {
+      const rect = kebabRef.current?.getBoundingClientRect();
+      const top = Math.max(8, (rect?.top ?? pos.top) - h - 6);
+      setPos(p => (p ? { ...p, top } : p));
+    }
+  }, [open, pos]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = () => close();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const item = (action: RunAction, icon: string, label: string, danger = false) => (
+    <button type="button" role="menuitem" className={cx('run-menu-item', danger && 'danger')}
+      onClick={() => { close(); onAction(action, run); }}>
+      <Icon name={icon} size={14} /><span>{label}</span>
+    </button>
+  );
+
+  return <div className={cx('run-item', active && 'active', open && 'menu-open', run.archived && 'is-archived')}>
+    <button type="button" className="run-item-main" title={`#${run.id} ${run.objective || run.workflow_name || ''}`}
+      onClick={() => onAction('open', run)}>
+      <span className={cx('step-dot', 'sd-' + statusTone(run.status))} />
+      <span className="run-item-text">{title}</span>
+      <span className="run-item-num">#{run.id}</span>
+    </button>
+    <button type="button" ref={kebabRef} className="run-kebab" title="Conversation options"
+      aria-label="Conversation options" aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }}>
+      <Icon name="more" size={16} />
+    </button>
+    {open && pos && createPortal(<>
+      <div className="run-menu-backdrop" onClick={close} />
+      <div ref={menuRef} className="run-menu" role="menu" style={{ position: 'fixed', top: pos.top, left: pos.left, width: 188 }}>
+        {item('open', 'external', 'Open')}
+        {item('rename', 'edit', 'Rename')}
+        {item('replay', 'refresh', 'Run again')}
+        {run.archived ? item('unarchive', 'archive', 'Unarchive') : item('archive', 'archive', 'Archive')}
+        <div className="run-menu-sep" />
+        {item('delete', 'trash', 'Delete', true)}
+      </div>
+    </>, document.body)}
+  </div>;
 }
 
 export function App() {
@@ -982,10 +1121,19 @@ export function App() {
     } catch { return { conversations: true, workspace: true }; }
   });
   const [err, setErr] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [sideCollapsed, setSideCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('k35_side_collapsed') === '1'; } catch { return false; }
+  });
+  const toggleSidebar = () => setSideCollapsed(v => {
+    const next = !v;
+    try { localStorage.setItem('k35_side_collapsed', next ? '1' : '0'); } catch { /* ignore */ }
+    return next;
+  });
 
   const loadCtx = async () => {
     try {
-      const [r, ov, runs] = await Promise.all([api.get('/api/me'), api.get('/api/overview'), api.get('/api/runs?limit=12')]);
+      const [r, ov, runs] = await Promise.all([api.get('/api/me'), api.get('/api/overview'), api.get('/api/runs?limit=100&include_archived=1')]);
       setMe(r.data);
       setCtx({workspace: r.data.workspace, project: r.data.project, user: r.data.user});
       setPending(ov.data?.stats?.pending_approvals || 0);
@@ -999,7 +1147,7 @@ export function App() {
     window.addEventListener('hashchange', onHash);
     return ()=>window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(()=>{ const t=setInterval(async()=>{ try{ const [ov,runs]=await Promise.all([api.get('/api/overview'), api.get('/api/runs?limit=12')]); setPending(ov.data?.stats?.pending_approvals||0); setRecentRuns(runs.data||[]); }catch{} }, 8000); return ()=>clearInterval(t); }, []);
+  useEffect(()=>{ const t=setInterval(async()=>{ try{ const [ov,runs]=await Promise.all([api.get('/api/overview'), api.get('/api/runs?limit=100&include_archived=1')]); setPending(ov.data?.stats?.pending_approvals||0); setRecentRuns(runs.data||[]); }catch{} }, 8000); return ()=>clearInterval(t); }, []);
 
   const nav = (page:Page, params?:Dict) => {
     const qs = params && Object.keys(params).length ? '?' + new URLSearchParams(Object.entries(params).map(([k,v])=>[k,String(v)])).toString() : '';
@@ -1007,7 +1155,32 @@ export function App() {
   };
   const page = route.page;
   const navState = route.params;
-  const activeRunId = page === 'chat' && !navState?.new ? Number(navState?.run || recentRuns[0]?.id || 0) : 0;
+  const activeRunId = page === 'chat' && !navState?.new ? Number(navState?.run || recentRuns.find((r:any)=>!r.archived)?.id || 0) : 0;
+  const activeRuns = recentRuns.filter((r:any)=>!r.archived);
+  const archivedRuns = recentRuns.filter((r:any)=>r.archived);
+
+  const runAction = async (action: RunAction, r: any) => {
+    try {
+      if (action === 'open') { nav('chat', { run: r.id }); return; }
+      if (action === 'rename') {
+        const next = window.prompt('Rename conversation', (r.title || r.objective || '').slice(0, 200));
+        if (next === null) return;
+        await api.put(`/api/runs/${r.id}`, { title: next.trim() });
+      } else if (action === 'archive') {
+        await api.put(`/api/runs/${r.id}`, { archived: true });
+      } else if (action === 'unarchive') {
+        await api.put(`/api/runs/${r.id}`, { archived: false });
+      } else if (action === 'delete') {
+        if (!window.confirm(`Delete conversation #${r.id}? Its messages, tasks, approvals, events and logs will be permanently removed.`)) return;
+        await api.del(`/api/runs/${r.id}`);
+        if (activeRunId === r.id) nav('chat', { new: '1' });
+      } else if (action === 'replay') {
+        const res: any = await api.post(`/api/runs/${r.id}/replay`, {});
+        if (res?.data?.id) nav('chat', { run: res.data.id });
+      }
+      await loadCtx();
+    } catch (e: any) { setErr(e.message); }
+  };
   const toggleSection = (key: string) => setOpenSections(prev => {
     const next = !prev[key];
     try { localStorage.setItem(`k35_side_${key}`, next ? '1' : '0'); } catch { /* ignore */ }
@@ -1021,10 +1194,10 @@ export function App() {
   );
 
   return <div className={cx('app', page==='chat' && 'app-chat')}>
-    <aside className="sidebar">
+    <aside className={cx('sidebar', sideCollapsed && 'collapsed')} aria-expanded={!sideCollapsed}>
       <div className="brand">
         <div className="brand-mark">K35</div>
-        <div>
+        <div className="brand-text">
           <div className="brand-name">K35</div>
           <div className="brand-tag">Agent orchestration</div>
         </div>
@@ -1032,17 +1205,22 @@ export function App() {
       <div className="side-scroll">
         <button className="btn btn-primary side-new" onClick={()=>nav('chat',{new:'1'})}><Icon name="plus" size={16} /><span>New conversation</span></button>
         <div className="side-section">
-          {sideToggle('conversations', 'Conversations', recentRuns.length)}
+          {sideToggle('conversations', 'Conversations', activeRuns.length)}
           {openSections.conversations && <div className="nav">
-            {recentRuns.map((r:any)=>(
-              <button key={r.id} className={cx('run-item', page==='chat' && activeRunId===r.id && 'active')}
-                      title={`#${r.id} ${r.objective || r.workflow_name}`} onClick={()=>nav('chat',{run:r.id})}>
-                <span className={cx('step-dot', 'sd-' + statusTone(r.status))} />
-                <span className="run-item-text">{r.objective || r.workflow_name || `Run #${r.id}`}</span>
-                <span className="run-item-num">#{r.id}</span>
-              </button>
+            {activeRuns.map((r:any)=>(
+              <SidebarRunItem key={r.id} run={r} active={page==='chat' && activeRunId===r.id} onAction={runAction} />
             ))}
-            {!recentRuns.length && <div className="muted small" style={{padding:'4px 10px'}}>No runs yet</div>}
+            {!activeRuns.length && <div className="muted small" style={{padding:'4px 10px'}}>No conversations yet</div>}
+            {archivedRuns.length > 0 && <>
+              <button type="button" className="archived-toggle" aria-expanded={showArchived} onClick={()=>setShowArchived(v=>!v)}>
+                <Icon name={showArchived ? 'chevronDown' : 'chevronRight'} size={13} />
+                <span>Archived</span>
+                <span className="side-count">{archivedRuns.length}</span>
+              </button>
+              {showArchived && archivedRuns.map((r:any)=>(
+                <SidebarRunItem key={r.id} run={r} active={page==='chat' && activeRunId===r.id} onAction={runAction} />
+              ))}
+            </>}
           </div>}
         </div>
         <div className="side-section">
@@ -1069,6 +1247,11 @@ export function App() {
     <div className="main">
       <header className="topbar">
         <div className="topbar-left">
+          <button type="button" className={cx('icon-action', 'sidebar-toggle', sideCollapsed && 'on')}
+            onClick={toggleSidebar} title={sideCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={sideCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!sideCollapsed}>
+            <Icon name="sidebar" size={17} />
+          </button>
           <div className="workspace-pill"><strong>{me?.workspace?.name || 'Workspace'}</strong></div>
           <span className="topbar-sep"/>
           <div className="workspace-pill">{me?.project?.name || 'Project'}</div>

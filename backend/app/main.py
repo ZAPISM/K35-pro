@@ -25,6 +25,15 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
 def _startup() -> None:
     db.init_db()
     seed.bootstrap()
+    # Idempotently make the curated free-model providers available on existing DBs too.
+    try:
+        with db.get_conn() as conn:
+            ws = db.row(conn, "SELECT id FROM workspaces ORDER BY id LIMIT 1")
+        if ws:
+            providers.ensure_free_providers(ws["id"])
+            seed.ensure_starter_workflows(ws["id"])
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -452,9 +461,42 @@ def export_workflow(workflow_id: int, request: Request):
 # ---------------------------------------------------------------------------
 
 @app.get('/api/runs')
-def list_runs(request: Request, project_id: int | None = None, workflow_id: int | None = None, status: str | None = None, limit: int = 100):
+def list_runs(request: Request, project_id: int | None = None, workflow_id: int | None = None, status: str | None = None,
+              limit: int = 100, include_archived: bool = False):
     ctx = _ctx(request)
-    return ok(engine.list_runs(ctx['workspace_id'], project_id=project_id, workflow_id=workflow_id, status=status, limit=limit))
+    return ok(engine.list_runs(ctx['workspace_id'], project_id=project_id, workflow_id=workflow_id,
+                               status=status, limit=limit, include_archived=include_archived))
+
+
+@app.put('/api/runs/{run_id}')
+def update_run(run_id: int, request: Request, payload: dict = Body(...)):
+    ctx = _ctx(request); require(ctx['user'], 'runs:control')
+    archived = payload.get('archived')
+    title = payload.get('title')
+    if archived is not None and not isinstance(archived, bool):
+        raise err('archived must be a boolean', 400)
+    if title is not None and not isinstance(title, str):
+        raise err('title must be a string', 400)
+    try:
+        run = engine.update_run(ctx['workspace_id'], run_id,
+                                archived=archived if isinstance(archived, bool) else None,
+                                title=title if isinstance(title, str) else None)
+    except LookupError:
+        raise err('Run not found', 404)
+    _audit(ctx, 'run.update', 'workflow_run', run_id,
+           f"Updated run #{run_id}" + (" (archived)" if archived else (" (unarchived)" if archived is False else "")))
+    return ok(run)
+
+
+@app.delete('/api/runs/{run_id}')
+def delete_run(run_id: int, request: Request):
+    ctx = _ctx(request); require(ctx['user'], 'runs:control')
+    try:
+        engine.delete_run(ctx['workspace_id'], run_id)
+    except LookupError:
+        raise err('Run not found', 404)
+    _audit(ctx, 'run.delete', 'workflow_run', run_id, f"Deleted run #{run_id}")
+    return ok({'deleted': run_id})
 
 
 @app.post('/api/runs')
@@ -463,10 +505,25 @@ def create_run(request: Request, payload: dict = Body(...)):
     workflow_id = payload.get('workflow_id')
     if not workflow_id:
         raise err('workflow_id is required')
+    model_ref = payload.get('model_ref')
+    if model_ref is not None:
+        pid = model_ref.get('provider_id') if isinstance(model_ref, dict) else None
+        model_name = str(model_ref.get('model') or '').strip() if isinstance(model_ref, dict) else ''
+        if not isinstance(model_ref, dict) or isinstance(pid, bool) or not isinstance(pid, int) or not model_name:
+            raise err('model_ref must be an object with a numeric provider_id and a non-empty model string', 400)
+        ref_provider = providers.get_provider(pid)
+        if not ref_provider or ref_provider.get('workspace_id') != ctx['workspace_id']:
+            raise err('model_ref provider was not found in this workspace', 400)
+        normalized_ref = {'provider_id': pid, 'model': model_name}
+        # Preserve an explicit simulated override; the engine honors it when the
+        # top-level `simulation` flag is omitted.
+        if isinstance(model_ref.get('simulated'), bool):
+            normalized_ref['simulated'] = model_ref['simulated']
+        model_ref = normalized_ref
     try:
         run = engine.create_run(ctx['workspace_id'], payload.get('project_id') or ctx['project_id'], int(workflow_id),
             version_id=payload.get('version_id'), objective=payload.get('objective') or '', user=ctx['user'],
-            simulation=payload.get('simulation'))
+            simulation=payload.get('simulation'), model_ref=model_ref)
     except (LookupError, ValueError) as e:
         raise err(str(e))
     return ok(run)
@@ -764,7 +821,7 @@ def create_provider(request: Request, payload: dict = Body(...)):
     name = (payload.get('name') or '').strip()
     kind = (payload.get('kind') or '').strip()
     if not name or not kind: raise err('name and kind are required')
-    if kind not in ('openai_compatible','anthropic','gemini','ollama','simulator'):
+    if kind not in ('openai_compatible','openai_compatible_free','anthropic','gemini','ollama','simulator'):
         raise err('Unsupported provider kind')
     now = db.utcnow()
     models = payload.get('models') or providers.default_models(kind)

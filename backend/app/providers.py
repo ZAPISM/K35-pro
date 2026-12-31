@@ -42,7 +42,129 @@ DEFAULT_MODELS: dict[str, list[dict]] = {
     "simulator": [
         {"id": "k35-sim-1", "label": "K35 Simulator 1", "tier": "any", "context": 32000, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
     ],
+
+    # Free-tier OpenAI-compatible catalog. Every ID below was checked against
+    # the live Pollinations catalog (https://gen.pollinations.ai/v1/models) where
+    # paid_only=false. "Free" means the model is on the free pollen tier; the gen
+    # gateway can still require a free Pollinations API key. Metered/paid-only
+    # models live in POLLINATIONS_METERED_MODELS and are never labelled free.
+    "openai_compatible_free": [
+        {"id": "nvidia/nemotron-3.5-lightning", "label": "NVIDIA Nemotron 3.5 Lightning", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+        {"id": "nvidia/nemotron-3-ultra", "label": "NVIDIA Nemotron 3 Ultra", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+        {"id": "z-ai/glm-5.3", "label": "Z.ai GLM 5.3", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+        {"id": "z-ai/glm-5.3-flash", "label": "GLM 5.3 Flash", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+        {"id": "meta/llama-3.3-70b-instruct", "label": "Llama 3.3 70B", "tier": "complex", "context": 131072, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+        {"id": "moonshotai/kimi-k3", "label": "Kimi K3", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+        {"id": "moonshotai/kimi-k2.6", "label": "Kimi K2.6", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+        {"id": "community/Saauf/laguna-xs-2.1", "label": "Laguna XS", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    ],
 }
+
+# Pollinations models whose live catalog entry has paid_only=true. They are
+# offered through the same OpenAI-compatible gateway but require an API key with
+# pollen credits, so they are seeded as a disabled, clearly-labelled provider.
+POLLINATIONS_METERED_MODELS = [
+    {"id": "google/gemma-4-26b-a4b-it", "label": "Google Gemma 4 26B A4B (metered)", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "z-ai/glm-5.2", "label": "GLM 5.2 (metered)", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "qwen/qwen3.8-27b", "label": "Qwen 3.8 27B (metered)", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "qwen/qwen3.8-flash", "label": "Qwen 3 / 3.8 Flash (metered)", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "qwen/qwen3-coder-next", "label": "Qwen Coder (metered)", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "deepseek/deepseek-v4-pro", "label": "DeepSeek V4 (metered)", "tier": "complex", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "deepseek/deepseek-v4-flash-vision-exp", "label": "DeepSeek V4 Flash (metered)", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "deepseek/deepseek-v4.1-flash-1214", "label": "DeepSeek V4.1 Flash (metered)", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "google/gemini-3.7-flash", "label": "Gemini 3.7 Flash (metered)", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "community/zero2launch/gemini-3.6-flash", "label": "Gemini 3.6 Flash (metered, community)", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "community/ZapGaming/gpt-oss-120b-ultrafast", "label": "GPT-OSS 120B (metered, community)", "tier": "complex", "context": 131072, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "xiaomi/mimo-v2.6-flash", "label": "MiMo V2.6 Flash (metered)", "tier": "simple", "context": 262144, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+]
+
+# Ready-to-use provider presets. Each entry is idempotently inserted once per
+# workspace by ensure_free_providers(). `enabled` controls the initial state.
+# Note: OpenCode's *-free model IDs are intentionally not seeded here because
+# OpenCode documents that free-tier chat models require the OpenCode client;
+# the generic HTTP client only supports paid/Go models with a Console key.
+# Every id below was verified to complete a keyless chat completion against
+# https://text.pollinations.ai/openai (no Authorization header). The classic
+# gateway is anonymous and rate limited (~1 reply / 45s per network).
+CLASSIC_FREE_MODELS = [
+    {"id": "openai-fast", "label": "Nemotron 3.5 Lightning (fast, keyless)", "tier": "simple", "context": 131072, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "ovh-reasoning", "label": "OVH Reasoning (keyless)", "tier": "complex", "context": 131072, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+    {"id": "gpt-oss", "label": "GPT-OSS (keyless)", "tier": "complex", "context": 131072, "input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0},
+]
+
+FREE_PROVIDER_PRESETS = [
+    {
+        "name": "Free Nemotron (No Key)",
+        "kind": "openai_compatible_free",
+        "base_url": "https://text.pollinations.ai/openai",
+        "default_model": "openai-fast",
+        "models": CLASSIC_FREE_MODELS,
+        "enabled": True,
+        "status_message": "Verified keyless completion. Nemotron 3.5 Lightning via the Pollinations classic gateway. Anonymous tier is rate limited (about one request per 45 seconds per network); add a free Pollinations key for higher limits.",
+    },
+    {
+        "name": "Free Models (Pollinations)",
+        "kind": "openai_compatible_free",
+        "base_url": "https://gen.pollinations.ai/v1",
+        "default_model": "nvidia/nemotron-3.5-lightning",
+        "models": DEFAULT_MODELS["openai_compatible_free"],
+        "enabled": True,
+        "status_message": "Free-tier models only (paid_only=false in the Pollinations catalog): Nemotron 3.5 Lightning/Ultra, GLM 5.3/Flash, Llama 3.3 70B, Kimi K3/K2.6, Laguna XS. The model list is public; chat may require a free Pollinations key from enter.pollinations.ai pasted below.",
+    },
+    {
+        "name": "Pollinations Metered Models (key)",
+        "kind": "openai_compatible",
+        "base_url": "https://gen.pollinations.ai/v1",
+        "default_model": "deepseek/deepseek-v4.1-flash-1214",
+        "models": POLLINATIONS_METERED_MODELS,
+        "enabled": False,
+        "status_message": "Paid-only Pollinations models (Gemma 4 26B, GLM 5.2, Qwen 3.8/Coder, DeepSeek V4/V4.1, Gemini 3.7/3.6, GPT-OSS 120B, MiMo). Disabled until a Pollinations API key with pollen credits is added.",
+    },
+]
+
+
+def ensure_free_providers(ws_id: int) -> list[int]:
+    """Idempotently create the curated free-model providers for a workspace."""
+    created: list[int] = []
+    now = db.utcnow()
+    with db.get_conn() as conn:
+        for preset in FREE_PROVIDER_PRESETS:
+            existing = db.row(
+                conn,
+                "SELECT * FROM model_providers WHERE workspace_id = ? AND name = ?",
+                (ws_id, preset["name"]),
+            )
+            if existing:
+                # Reconcile curated catalog fields so model additions propagate,
+                # while preserving the user's enabled state and stored API key.
+                db.update(conn, "model_providers", existing["id"], {
+                    "kind": preset["kind"],
+                    "base_url": preset["base_url"],
+                    "models_json": db.json_dump(preset["models"]),
+                    "default_model": preset["default_model"],
+                    "status_message": preset["status_message"],
+                    "updated_at": now,
+                })
+                continue
+            pid = db.insert(conn, "model_providers", {
+                "workspace_id": ws_id,
+                "name": preset["name"],
+                "kind": preset["kind"],
+                "base_url": preset["base_url"],
+                "api_key_enc": "",
+                "models_json": db.json_dump(preset["models"]),
+                "default_model": preset["default_model"],
+                "enabled": 1 if preset.get("enabled", True) else 0,
+                "status": "unchecked",
+                "status_message": preset["status_message"],
+                "latency_ms": None,
+                "last_checked_at": None,
+                "created_at": now,
+                "updated_at": now,
+            })
+            created.append(pid)
+        conn.commit()
+    return created
 
 
 class ProviderError(Exception):
@@ -180,7 +302,7 @@ def _auto_model_for(provider: dict, complexity: str) -> str | None:
 def _auth_headers(provider: dict) -> dict[str, str]:
     key = decrypt_secret(provider.get("api_key_enc") or "")
     kind = provider["kind"]
-    if kind == "openai_compatible":
+    if kind in ("openai_compatible", "openai_compatible_free"):
         return {"Authorization": f"Bearer {key}"} if key else {}
     if kind == "anthropic":
         return {"x-api-key": key, "anthropic-version": "2023-06-01"}
@@ -202,15 +324,26 @@ async def test_provider(row: dict) -> dict:
             key = decrypt_secret(row.get("api_key_enc") or "")
             headers = _auth_headers(row)
             async with httpx.AsyncClient(timeout=12.0) as client:
-                if kind == "openai_compatible":
-                    if not key and "localhost" not in base and "127.0.0.1" not in base:
+                if kind in ("openai_compatible", "openai_compatible_free"):
+                    is_free = kind == "openai_compatible_free"
+                    if not is_free and not key and "localhost" not in base and "127.0.0.1" not in base:
                         raise ProviderError("No API key configured.")
                     r = await client.get(f"{base}/models", headers=headers)
                     if r.status_code in (401, 403):
-                        raise ProviderError(f"Authentication failed (HTTP {r.status_code}).")
-                    if r.status_code >= 400 and r.status_code != 404:
+                        hint = " This free endpoint may still require its own API key." if is_free else ""
+                        raise ProviderError(f"Authentication failed (HTTP {r.status_code}).{hint}")
+                    if r.status_code == 429:
+                        message = "Model catalog reachable but requests are rate-limited without a key (HTTP 429). Add this provider's free API key for reliable calls."
+                    elif r.status_code >= 400 and r.status_code != 404:
                         raise ProviderError(f"HTTP {r.status_code}: {r.text[:160]}")
-                    message = f"Endpoint reachable (HTTP {r.status_code})."
+                    else:
+                        if is_free:
+                            needs_key = "text.pollinations.ai" not in base
+                            message = (f"Free model catalog reachable (HTTP {r.status_code}). "
+                                       + ("Chat calls may require this gateway's free API key." if needs_key
+                                          else "Keyless chat works on the anonymous tier (rate limited)."))
+                        else:
+                            message = f"Endpoint reachable (HTTP {r.status_code})."
                 elif kind == "ollama":
                     r = await client.get(f"{base}/api/tags")
                     if r.status_code >= 400:
@@ -290,8 +423,8 @@ async def generate(cand: dict, system_prompt: str, user_prompt: str, params: dic
         text = ""
         prompt_tokens = completion_tokens = 0
         raw_usage: dict[str, Any] = {}
-        if kind == "openai_compatible":
-            if not key and "localhost" not in base and "127.0.0.1" not in base:
+        if kind in ("openai_compatible", "openai_compatible_free"):
+            if kind == "openai_compatible" and not key and "localhost" not in base and "127.0.0.1" not in base:
                 raise ProviderError("No API key configured for this provider.")
             r = await client.post(f"{base}/chat/completions", headers=_auth_headers(provider), json={
                 "model": model, "temperature": temperature, "max_tokens": max_tokens,

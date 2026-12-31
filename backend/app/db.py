@@ -530,6 +530,12 @@ def init_db() -> None:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript(SCHEMA)
+        # Lightweight additive migrations for databases created before these columns.
+        run_cols = {r[1] for r in conn.execute("PRAGMA table_info(workflow_runs)").fetchall()}
+        if "archived" not in run_cols:
+            conn.execute("ALTER TABLE workflow_runs ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+        if "title" not in run_cols:
+            conn.execute("ALTER TABLE workflow_runs ADD COLUMN title TEXT NOT NULL DEFAULT ''")
         conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
         conn.commit()
     finally:

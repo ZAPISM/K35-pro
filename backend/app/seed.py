@@ -264,3 +264,39 @@ def bootstrap() -> None:
             "pass_threshold": 0.75, "created_by": admin_id, "created_at": now, "updated_at": now,
         })
         conn.commit()
+
+
+# Starter task workflows exposed in the chat composer. The flagship launch-plan
+# workflow is created by bootstrap(); these add shorter, distinct task options.
+STARTER_WORKFLOW_KEYS = ("quick-brief", "outreach")
+
+
+def ensure_starter_workflows(ws_id: int, project_id: int | None = None) -> list[int]:
+    """Idempotently create the short starter workflows from the template catalog."""
+    created: list[int] = []
+    catalog = wf.template_catalog(ws_id)
+    with db.get_conn() as conn:
+        existing = {r["name"] for r in db.rows(
+            conn, "SELECT name FROM workflow_definitions WHERE workspace_id = ?", (ws_id,))}
+        if project_id is None:
+            proj = db.row(conn, "SELECT id FROM projects WHERE workspace_id = ? ORDER BY id LIMIT 1", (ws_id,))
+            project_id = proj["id"] if proj else None
+    for tpl in catalog:
+        if tpl.get("key") not in STARTER_WORKFLOW_KEYS:
+            continue
+        if tpl.get("name") in existing:
+            continue
+        try:
+            w = wf.create_workflow(ws_id, project_id, {
+                "name": tpl["name"],
+                "description": tpl.get("description") or "",
+                "category": tpl.get("category") or "starter",
+                "definition": tpl["definition"],
+                "notes": "Seeded starter workflow",
+            }, None)
+            created.append(w["id"])
+            existing.add(tpl["name"])
+        except wf.WorkflowInvalid:
+            # A template that fails validation must not block startup.
+            continue
+    return created

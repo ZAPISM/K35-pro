@@ -53,7 +53,8 @@ def request_cancel(run_id: int) -> None:
 # ---------------------------------------------------------------------------
 
 def create_run(ws_id: int, project_id: int | None, workflow_id: int, *, version_id: int | None = None,
-               objective: str = "", user: dict | None = None, simulation: bool | None = None) -> dict:
+               objective: str = "", user: dict | None = None, simulation: bool | None = None,
+               model_ref: dict | None = None) -> dict:
     with db.get_conn() as conn:
         w = db.row(conn, "SELECT * FROM workflow_definitions WHERE id = ? AND workspace_id = ?", (workflow_id, ws_id))
         if not w:
@@ -67,11 +68,24 @@ def create_run(ws_id: int, project_id: int | None, workflow_id: int, *, version_
         if not val["valid"]:
             raise ValueError("Workflow is not valid: " + "; ".join(e["message"] for e in val["errors"][:3]))
         now = db.utcnow()
-        # Simulation mode: default to True when no live provider is enabled for the workspace.
+        # Simulation-first default. When a model_ref names a provider, derive the
+        # mode from that provider's kind unless model_ref.simulated is explicit.
         if simulation is None:
-            live = db.row(conn, "SELECT COUNT(*) AS n FROM model_providers WHERE workspace_id = ? AND enabled = 1 AND kind != 'simulator'", (ws_id,))["n"]
-            simulation = live == 0
+            if model_ref and model_ref.get("provider_id"):
+                if isinstance(model_ref.get("simulated"), bool):
+                    simulation = model_ref["simulated"]
+                else:
+                    ref_provider = providers.get_provider(int(model_ref["provider_id"]))
+                    simulation = bool(ref_provider and ref_provider.get("kind") == "simulator")
+            else:
+                simulation = True
         state = _initial_state(definition, objective=objective)
+        if model_ref and model_ref.get("provider_id"):
+            # Composer-level model choice applied to every agent node in this run.
+            state["run_model_ref"] = {
+                "provider_id": int(model_ref["provider_id"]),
+                "model": model_ref.get("model") or None,
+            }
         run_id = db.insert(conn, "workflow_runs", {
             "workspace_id": ws_id, "project_id": project_id, "workflow_id": workflow_id, "version_id": ver["id"],
             "objective": objective or "", "status": "queued", "current_node_id": "", "stop_reason": "",
@@ -109,7 +123,8 @@ def get_run(ws_id: int, run_id: int) -> dict | None:
         return _run_public(conn, row)
 
 
-def list_runs(ws_id: int, *, project_id: int | None = None, workflow_id: int | None = None, status: str | None = None, limit: int = 100) -> list[dict]:
+def list_runs(ws_id: int, *, project_id: int | None = None, workflow_id: int | None = None, status: str | None = None,
+              limit: int = 100, include_archived: bool = False) -> list[dict]:
     where = ["workspace_id = ?"]
     params: list[Any] = [ws_id]
     if project_id is not None:
@@ -118,6 +133,9 @@ def list_runs(ws_id: int, *, project_id: int | None = None, workflow_id: int | N
         where.append("workflow_id = ?"); params.append(workflow_id)
     if status:
         where.append("status = ?"); params.append(status)
+    if not include_archived:
+        # The WHERE builder below prefixes each bare column with `r.`.
+        where.append("archived = 0")
     with db.get_conn() as conn:
         rows = db.rows(conn, f"""SELECT r.*, w.name AS workflow_name, v.version AS version_number
             FROM workflow_runs r
@@ -130,7 +148,8 @@ def list_runs(ws_id: int, *, project_id: int | None = None, workflow_id: int | N
             out.append({
                 "id": r["id"], "workflow_id": r["workflow_id"], "workflow_name": r.get("workflow_name"),
                 "version_id": r["version_id"], "version_number": r.get("version_number"),
-                "objective": r["objective"], "status": r["status"], "current_node_id": r.get("current_node_id") or "",
+                "objective": r["objective"], "title": r.get("title") or "", "archived": bool(r.get("archived")),
+                "status": r["status"], "current_node_id": r.get("current_node_id") or "",
                 "stop_reason": r.get("stop_reason") or "", "simulation": bool(r.get("simulation")),
                 "total_tokens": r.get("total_tokens") or 0, "total_cost": r.get("total_cost") or 0,
                 "duration_ms": r.get("duration_ms") or 0, "approval_count": r.get("approval_count") or 0,
@@ -138,6 +157,51 @@ def list_runs(ws_id: int, *, project_id: int | None = None, workflow_id: int | N
                 "project_id": r.get("project_id"), "node_progress": _node_progress(state),
             })
         return out
+
+
+def update_run(ws_id: int, run_id: int, *, archived: bool | None = None, title: str | None = None) -> dict:
+    with db.get_conn() as conn:
+        row = db.row(conn, "SELECT * FROM workflow_runs WHERE id = ? AND workspace_id = ?", (run_id, ws_id))
+        if not row:
+            raise LookupError("Run not found")
+        changes: dict[str, Any] = {"updated_at": db.utcnow()}
+        if archived is not None:
+            changes["archived"] = 1 if archived else 0
+        if title is not None:
+            changes["title"] = title.strip()[:200]
+        db.update(conn, "workflow_runs", run_id, changes)
+        conn.commit()
+        fresh = db.row(conn, "SELECT * FROM workflow_runs WHERE id = ?", (run_id,))
+        return _run_public(conn, fresh)
+
+
+def delete_run(ws_id: int, run_id: int) -> bool:
+    """Cancel an active run, then remove the run and every child row."""
+    with db.get_conn() as conn:
+        row = db.row(conn, "SELECT id, status FROM workflow_runs WHERE id = ? AND workspace_id = ?", (run_id, ws_id))
+        if not row:
+            raise LookupError("Run not found")
+        active = row["status"] in ("queued", "running", "waiting_approval", "paused")
+    if active:
+        try:
+            cancel_run(ws_id, run_id, None)
+        except Exception:
+            request_cancel(run_id)
+    # Give the worker a moment to observe the cancel signal between nodes.
+    time.sleep(0.2)
+    with db.get_conn() as conn:
+        # Dynamically cascade to every table that references runs via run_id.
+        tables = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()]
+        for table in tables:
+            cols = {c[1] for c in conn.execute(f'PRAGMA table_info("{table}")').fetchall()}
+            if "run_id" in cols:
+                conn.execute(f'DELETE FROM "{table}" WHERE run_id = ?', (run_id,))
+            if table == "run_replays" and "source_run_id" in cols:
+                conn.execute("DELETE FROM run_replays WHERE source_run_id = ?", (run_id,))
+        conn.execute("DELETE FROM workflow_runs WHERE id = ? AND workspace_id = ?", (run_id, ws_id))
+        conn.commit()
+    return True
 
 
 def _run_public(conn, row: dict) -> dict:
@@ -155,7 +219,8 @@ def _run_public(conn, row: dict) -> dict:
         "id": row["id"], "workspace_id": row["workspace_id"], "project_id": row.get("project_id"),
         "workflow_id": row["workflow_id"], "workflow_name": w["name"] if w else "",
         "version_id": row["version_id"], "version_number": v["version"] if v else None,
-        "objective": row["objective"], "status": row["status"], "current_node_id": row.get("current_node_id") or "",
+        "objective": row["objective"], "title": row.get("title") or "", "archived": bool(row.get("archived")),
+        "status": row["status"], "current_node_id": row.get("current_node_id") or "",
         "stop_reason": row.get("stop_reason") or "", "error": row.get("error") or "",
         "simulation": bool(row.get("simulation")), "total_tokens": row.get("total_tokens") or 0,
         "total_cost": row.get("total_cost") or 0.0, "duration_ms": row.get("duration_ms") or 0,
@@ -1066,6 +1131,14 @@ def _execute_agent_node(run: dict, definition: dict, state: dict, node: dict) ->
         role = db.row(conn, 'SELECT * FROM agent_roles WHERE workspace_id = ? AND key = ?', (ws_id, role_key))
         role = db.decode(role, {'memory_access_json', 'default_tools_json'}) if role else {}
 
+    # A model chosen in the composer for the whole run wins over node/agent defaults.
+    run_ref = (state or {}).get('run_model_ref') or None
+    explicit_live = False
+    if run_ref and run_ref.get('provider_id'):
+        model_ref = {'provider_id': int(run_ref['provider_id']), 'model': run_ref.get('model') or None}
+        pref_provider = providers.get_provider(int(run_ref['provider_id']))
+        explicit_live = bool(pref_provider and pref_provider.get('kind') != 'simulator')
+
     # Inputs
     inputs = _collect_inputs(definition, state, node['id'])
     upstream = '\n\n'.join(f"## From {i.get('from_name')}\n{(i.get('text') or '')[:3500]}" for i in inputs)
@@ -1136,6 +1209,10 @@ Produce the best possible output for this node. Return clear Markdown. If you in
         sim = [c for c in candidates if c.get('simulated')]
         non_sim = [c for c in candidates if not c.get('simulated')]
         candidates = sim + non_sim if sim else candidates
+    elif explicit_live:
+        # An explicitly chosen real model must never silently fall back to the
+        # simulator, otherwise simulated text could be shown as a live result.
+        candidates = [c for c in candidates if not c.get('simulated')]
 
     # Attempt with fallbacks
     last_error = None
@@ -1332,9 +1409,13 @@ def replay_run(ws_id: int, run_id: int, user: dict | None = None) -> dict:
         run = db.row(conn, "SELECT * FROM workflow_runs WHERE id = ? AND workspace_id = ?", (run_id, ws_id))
         if not run:
             raise LookupError("Run not found")
+        # Preserve the composer model choice across replay.
+        src_state = db.json_load(run.get('state_json'), {})
+        replay_model_ref = src_state.get('run_model_ref') or None
         # new run; idempotency key in tool node uses run id so external side effects would be re-requested but approval gates still apply.
         new = create_run(ws_id, run.get('project_id'), run['workflow_id'], version_id=run['version_id'],
-                         objective=run.get('objective') or '', user=user, simulation=bool(run.get('simulation')))
+                         objective=run.get('objective') or '', user=user, simulation=bool(run.get('simulation')),
+                         model_ref=replay_model_ref)
         db.insert(conn, 'run_replays', {'run_id': new['id'], 'source_run_id': run_id, 'checkpoint_id': None,
                                         'created_by': (user or {}).get('id'), 'created_at': db.utcnow()})
         db.update(conn, 'workflow_runs', new['id'], {'replay_of_run_id': run_id})
