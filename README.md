@@ -4,7 +4,8 @@ K35 is a local-first, human-supervised AI agent orchestration platform. You chat
 
 ## Install (Windows 10/11, 64-bit)
 
-1. Get `K35-Setup-1.0.0.exe` (attach it from `dist-installer\` to a GitHub Release, or build it with the steps below).
+1. Get `K35-Setup-1.0.0.exe` or `K35-Setup-1.0.0.msi` from `dist-installer\`
+   (attach them to a GitHub Release, or build them with the steps below).
 2. Double-click it. If Windows SmartScreen warns (the build is unsigned), click **More info**, then **Run anyway**.
 3. Keep the default folder and click **Install**, then **Finish**.
 4. K35 opens in your browser. The Start Menu has **K35**, **K35 Setup Guide** and **Uninstall K35**.
@@ -37,17 +38,27 @@ cd frontend; npm install; npm run build; cd ..
 
 Open http://127.0.0.1:8135. Development data lives in `data\K35.db`.
 
-## Build the Windows installer
+## Build the Windows installers
 
-Needs the `.venv` with `packaging\requirements-build.txt`, Node.js and Inno Setup 6.
+Needs the `.venv311` with `packaging\requirements-build.txt`, Node.js and Inno Setup 6.
+Python 3.11 is required because `cryptography` on Python 3.15 needs `python3t.dll`
+which no longer exists.
 
 ```powershell
-.venv\Scripts\python -m pip install -r packaging\requirements-build.txt
+# Python 3.11 venv (one-time setup)
+C:\Path\To\Python311\python.exe -m venv .venv311
+.venv311\Scripts\python -m pip install -r packaging\requirements-build.txt
+
+# Build K35.exe + Inno Setup installer (.exe)
 winget install JRSoftware.InnoSetup -e --scope user
 powershell -ExecutionPolicy Bypass -File packaging\build_installer.ps1
+
+# Build MSI installer (WiX Toolset 3.x required)
+powershell -ExecutionPolicy Bypass -File packaging\build_msi.ps1
 ```
 
-Output: `dist-installer\K35-Setup-1.0.0.exe`. `build\` and `dist-installer\` are not committed.
+Output: `dist-installer\K35-Setup-1.0.0.exe` and `dist-installer\K35-Setup-1.0.0.msi`.
+`build\` and `dist-installer\` are not committed.
 
 ## Notes
 

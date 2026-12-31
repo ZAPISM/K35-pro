@@ -7,7 +7,7 @@ Stop K35). Packaged as the windowed ``K35.exe`` by ``packaging/k35.spec``.
 Command line (also useful for IT / scripted installs):
   K35.exe                     start, open browser, show control window
   K35.exe --port 9000         listen on a specific port
-  K35.exe --data-dir D:\\K35   keep data somewhere other than %LOCALAPPDATA%\\K35\\data
+  K35.exe --data-dir D:\\K35   keep data somewhere other than %%LOCALAPPDATA%%\\K35\\data
   K35.exe --no-browser        do not open the browser automatically
   K35.exe --headless          run without the control window (stop from Task Manager)
   K35.exe --version / --help
@@ -424,7 +424,8 @@ def _run_window(server: LocalServer, data_dir: Path) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="K35", add_help=False, description="K35 local agent orchestration launcher")
     parser.add_argument("--port", type=int, default=0, help=f"listen port (default: first free port from {DEFAULT_PORT})")
-    parser.add_argument("--data-dir", default="", help=r"data folder (default: %LOCALAPPDATA%\K35\data)")
+    # NOTE: %% escapes to a literal % under argparse's %()-style help interpolation.
+    parser.add_argument("--data-dir", default="", help=r"data folder (default: %%LOCALAPPDATA%%\K35\data)")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser automatically")
     parser.add_argument("--headless", action="store_true", help="run without the control window")
     parser.add_argument("--version", action="store_true", help="show the version and exit")
@@ -442,11 +443,25 @@ def _show_text(title: str, text: str, error: bool = False) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     _setup_logging()
-    parser = build_parser()
-    args = parser.parse_args(argv)
+
+    # Parse CLI before anything else so --help / --version work instantly and
+    # parser errors surface through a clean message box instead of a traceback.
+    try:
+        parser = build_parser()
+        args = parser.parse_args(argv)
+    except Exception as exc:
+        log.error("command line parse failed: %s\n%s", exc, traceback.format_exc())
+        _show_text("K35 - cannot start",
+                   f"K35 could not parse its command line:\n\n{exc}\n\nDetails are in the log:\n{LOG_FILE}", error=True)
+        return 1
 
     if args.help:
-        _show_text("K35 - command line options", parser.format_help())
+        try:
+            _show_text("K35 - command line options", parser.format_help())
+        except Exception as exc:
+            log.error("could not render help: %s\n%s", exc, traceback.format_exc())
+            _show_text("K35 - cannot start",
+                       f"K35 could not render its help text:\n\n{exc}\n\nDetails are in the log:\n{LOG_FILE}", error=True)
         return 0
     if args.version:
         try:

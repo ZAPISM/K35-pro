@@ -10,8 +10,13 @@ data/
 
 # Python
 .venv/
+.venv311/
 __pycache__/
 *.py[cod]
+
+# WiX build artifacts
+*.wixobj
+msi_internal.wxs
 
 # Frontend build output and dependencies
 node_modules/

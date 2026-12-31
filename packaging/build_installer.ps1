@@ -21,8 +21,10 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-$py = Join-Path $Root '.venv\Scripts\python.exe'
-if (-not (Test-Path $py)) { throw "Python venv not found at $py. Create it with: python -m venv .venv; .venv\Scripts\python -m pip install -r packaging\requirements-build.txt" }
+# Python 3.11 venv is required: cryptography on Python 3.15 needs python3t.dll
+# which no longer exists, breaking PyInstaller bundles. Use .venv311.
+$py = Join-Path $Root '.venv311\Scripts\python.exe'
+if (-not (Test-Path $py)) { throw "Python 3.11 venv not found at $py. Create it with: C:\Path\To\Python311\python.exe -m venv .venv311; .venv311\Scripts\python -m pip install -r packaging\requirements-build.txt" }
 
 $configText = Get-Content (Join-Path $Root 'backend\app\config.py') -Raw
 if ($configText -match '(?m)^VERSION\s*=\s*"([^"]+)"') { $Version = $Matches[1] } else { throw 'VERSION not found in backend\app\config.py' }

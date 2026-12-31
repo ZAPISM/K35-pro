@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- K35 MSI installer (WiX Toolset 3.14). -->
+<!-- Build: packaging\build_msi.ps1 -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="K35"
+           Language="1033"
+           Version="1.0.0"
+           Manufacturer="K35"
+           UpgradeCode="7C1E4B0E-3C5D-4A6F-9B2E-5D8A1F0C6E42">
+
+    <Package Id="*"
+             Keywords="Installer"
+             Description="K35 Setup"
+             Comments="K35 local agent orchestration platform"
+             Manufacturer="K35"
+             InstallerVersion="500"
+             Languages="1033"
+             Compressed="yes"
+             InstallPrivileges="limited" />
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of K35 is already installed." Schedule="afterInstallFinalize" />
+    <Media Id="1" Cabinet="K35.cab" EmbedCab="yes" />
+
+    <!-- Directory layout: %LOCALAPPDATA%\Programs\K35 -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramFilesFolder" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="K35">
+            <Directory Id="INTERNAL_DIR" Name="_internal" />
+            <Directory Id="DIR_DOCS" Name="docs" />
+          </Directory>
+        </Directory>
+      </Directory>
+
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="DIR_PROGRAMS" Name="K35" />
+      </Directory>
+
+      <Directory Id="DesktopFolder" Name="Desktop" />
+    </Directory>
+
+    <!-- K35.exe + top-level files -->
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="CMP_MAIN_EXE" Guid="8E1F2A3B-4C5D-6E7F-8A9B-0C1D2E3F4A5B">
+        <File Id="FILE_K35_EXE" Name="K35.exe" Source="..\build\pyinstaller\dist\K35\K35.exe" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- _internal directory (harvested by heat.exe) -->
+    <DirectoryRef Id="INTERNAL_DIR" />
+
+    <!-- Setup guide -->
+    <DirectoryRef Id="DIR_DOCS">
+      <Component Id="CMP_SETUP_GUIDE" Guid="A0B1C2D3-E4F5-6A7B-8C9D-0E1F2A3B4C5D">
+        <File Id="FILE_SETUP_GUIDE" Name="K35-Setup-Guide.html" Source="..\docs\K35-Setup-Guide.html" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- Start Menu shortcuts -->
+    <DirectoryRef Id="DIR_PROGRAMS">
+      <Component Id="CMP_SHORTCUTS" Guid="B1C2D3E4-F5A6-7B8C-9D0E-1F2A3B4C5D6E">
+        <Shortcut Id="SHORTCUT_START_K35"
+                  Name="K35"
+                  Description="Start K35"
+                  Target="[#FILE_K35_EXE]"
+                  WorkingDirectory="INSTALLDIR" />
+        <Shortcut Id="SHORTCUT_SETUP_GUIDE"
+                  Name="K35 Setup Guide"
+                  Description="Open the K35 setup and settings guide"
+                  Target="[#FILE_SETUP_GUIDE]"
+                  WorkingDirectory="DIR_DOCS" />
+        <Shortcut Id="SHORTCUT_UNINSTALL"
+                  Name="Uninstall K35"
+                  Description="Uninstall K35"
+                  Target="[SystemFolder]msiexec.exe"
+                  Arguments="/x [ProductCode]"
+                  WorkingDirectory="INSTALLDIR" />
+        <RemoveFolder Id="DIR_PROGRAMS" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\K35" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- Optional desktop shortcut -->
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="CMP_DESKTOP_SHORTCUT" Guid="C2D3E4F5-A6B7-8C9D-0E1F-2A3B4C5D6E7F">
+        <Shortcut Id="SHORTCUT_DESKTOP_K35"
+                  Name="K35"
+                  Description="Start K35"
+                  Target="[#FILE_K35_EXE]"
+                  WorkingDirectory="INSTALLDIR" />
+        <RegistryValue Root="HKCU" Key="Software\K35\Desktop" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        <Condition>DESKTOPICON</Condition>
+      </Component>
+    </DirectoryRef>
+
+    <!-- Features -->
+    <Feature Id="MainFeature" Title="K35" Level="1" AllowAdvertise="no" Absent="disallow">
+      <ComponentRef Id="CMP_MAIN_EXE" />
+      <ComponentGroupRef Id="InternalFiles" />
+      <ComponentRef Id="CMP_SETUP_GUIDE" />
+      <ComponentRef Id="CMP_SHORTCUTS" />
+      <ComponentRef Id="CMP_DESKTOP_SHORTCUT" />
+    </Feature>
+
+    <UI>
+      <UIRef Id="WixUI_Minimal" />
+    </UI>
+
+    <Property Id="DESKTOPICON" Value="0" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+
+  </Product>
+</Wix>
