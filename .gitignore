@@ -18,6 +18,10 @@ node_modules/
 frontend/dist/
 *.tsbuildinfo
 
+# Packaging build output (PyInstaller bundle and compiled installer)
+build/
+dist-installer/
+
 # Editor and OS files
 .vscode/
 .idea/

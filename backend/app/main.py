@@ -824,13 +824,23 @@ def create_provider(request: Request, payload: dict = Body(...)):
     if kind not in ('openai_compatible','openai_compatible_free','anthropic','gemini','ollama','simulator'):
         raise err('Unsupported provider kind')
     now = db.utcnow()
-    models = payload.get('models') or providers.default_models(kind)
+    models = payload.get('models')
+    default_model = (payload.get('default_model') or '').strip()
+    if not models:
+        models = providers.default_models(kind)
+        # A provider added with a custom default model (for example an OpenRouter or
+        # local model ID) must expose that model in the composer, even when it is not
+        # part of the generic preset catalog for its kind.
+        if default_model and not any(isinstance(m, dict) and m.get('id') == default_model for m in models):
+            models = [{'id': default_model, 'label': default_model, 'tier': 'any', 'context': 0,
+                       'input_cost_per_1k': 0.0, 'output_cost_per_1k': 0.0}]
+    default_model = default_model or (models[0]['id'] if models else '')
     api_key = payload.get('api_key') or ''
     with db.get_conn() as conn:
         pid = db.insert(conn, 'model_providers', {
             'workspace_id': ctx['workspace_id'], 'name': name, 'kind': kind,
             'base_url': (payload.get('base_url') or '').strip(), 'api_key_enc': encrypt_secret(api_key) if api_key else '',
-            'models_json': db.json_dump(models), 'default_model': payload.get('default_model') or (models[0]['id'] if models else ''),
+            'models_json': db.json_dump(models), 'default_model': default_model,
             'enabled': 1 if payload.get('enabled', True) else 0, 'status': 'unchecked', 'status_message': 'Not tested yet.',
             'latency_ms': None, 'last_checked_at': None, 'created_at': now, 'updated_at': now,
         })
@@ -850,6 +860,16 @@ def update_provider(provider_id: int, request: Request, payload: dict = Body(...
         for k in ('name','kind','base_url','default_model','enabled','status_message'):
             if k in payload: changes[k] = payload[k]
         if 'models' in payload: changes['models_json'] = db.json_dump(payload['models'] or [])
+        # Keep the chat composer catalog in sync when the Default model is changed to
+        # a custom ID that is not in the provider's catalog yet.
+        if 'default_model' in payload and not payload.get('models'):
+            new_default = (payload.get('default_model') or '').strip()
+            changes['default_model'] = new_default
+            catalog = db.json_load(row.get('models_json'), []) or []
+            if new_default and not any(isinstance(m, dict) and m.get('id') == new_default for m in catalog):
+                catalog = list(catalog) + [{'id': new_default, 'label': new_default, 'tier': 'any', 'context': 0,
+                                            'input_cost_per_1k': 0.0, 'output_cost_per_1k': 0.0}]
+                changes['models_json'] = db.json_dump(catalog)
         if payload.get('api_key'):
             changes['api_key_enc'] = encrypt_secret(payload['api_key'])
         if payload.get('clear_api_key'):

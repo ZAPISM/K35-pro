@@ -1,0 +1,5 @@
+# Build-time only: PyInstaller packages K35.exe, Pillow draws packaging/k35.ico.
+# Inno Setup 6 (ISCC.exe) is a separate install: winget install JRSoftware.InnoSetup -e --scope user
+-r ../requirements.txt
+pyinstaller==6.22.3
+pillow==13.0.0
