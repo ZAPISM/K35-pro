@@ -1,211 +1,132 @@
 # K35 Setup Guide
 
-K35 is a local-first, human-supervised multi-agent orchestration platform. This guide takes you from the installer to a working first run, then explains how to configure models, API keys and the other settings.
+This guide covers installing K35, running it the first time, and setting up AI models and API keys.
 
-## 1. What you need
-
-- Windows 10 or Windows 11, 64-bit.
-- About 100 MB of free disk space (the app is about 45 MB plus your local data).
-- A current browser (Edge, Chrome or Firefox).
-- No Python, Node.js, database or administrator rights are needed for the default install.
-- Internet access is optional. The built-in K35 Simulation Engine works fully offline; live AI models and the web fonts need a connection.
-
-## 2. Install K35
+## 1. Install K35
 
 1. Copy `K35-Setup-1.0.0.exe` to the PC and double-click it.
-2. If Windows shows **Windows protected your PC** (the build is not code-signed yet), click **More info**, then **Run anyway**.
-3. On the install location page keep the default, `C:\Users\<you>\AppData\Local\Programs\K35`. This is a per-user install, so no administrator prompt appears. You can pick another folder if you prefer.
-4. Leave **Create a desktop icon** ticked if you want a shortcut on the desktop.
-5. Click **Install** and wait a few seconds.
-6. On the last page leave **Launch K35** ticked and click **Finish**.
+2. If Windows shows **Windows protected your PC** (the build is not code-signed), click **More info**, then **Run anyway**.
+3. Keep the default folder `C:\Users\<you>\AppData\Local\Programs\K35`. No administrator rights are needed.
+4. Click **Install**, wait a few seconds, then click **Finish** with **Launch K35** ticked.
 
-You now have a **K35** group in the Start Menu with three shortcuts: **K35**, **K35 Setup Guide** and **Uninstall K35**.
+The Start Menu now has a **K35** group with **K35**, **K35 Setup Guide** and **Uninstall K35**.
 
-## 3. Start K35 and find your way around
+## 2. Start K35
 
-1. Open **K35** from the Start Menu. After a few seconds the **K35 control window** appears and your browser opens the app.
-2. The control window shows the address K35 is using. The default is `http://127.0.0.1:8135`. If that port is already taken by another program, K35 automatically picks the next free port (for example 8136) and shows it here.
+1. Open **K35** from the Start Menu. A small **K35 control window** opens and your browser opens the app.
+2. The address is usually `http://127.0.0.1:8135`. If that port is busy, K35 picks the next free one and shows it in the control window.
+3. Keep the control window open while you work. Closing it, or clicking **Stop K35**, shuts K35 down.
+4. Starting K35 again while it is running just opens the browser to the running copy.
 
 | Control window button | What it does |
 |---|---|
-| Open K35 | Opens the K35 app in your default browser again |
-| Open data folder | Opens the folder that holds your conversations, settings and encrypted keys |
-| Stop K35 | Shuts the local server down and closes the window |
+| Open K35 | Opens the app in your browser again |
+| Open data folder | Opens the folder with your conversations, settings and encrypted keys |
+| Stop K35 | Stops K35 and closes the window |
 
-3. Keep the control window open while you work. Closing the window stops K35 too, so use **Stop K35** or close the window after a run has finished.
-4. Only one copy runs at a time. Starting K35 again while it is running simply opens the browser to the running copy.
-5. K35 listens on `127.0.0.1` only. Other PCs on your network cannot reach it and you do not need to open a firewall port.
+> K35 listens on this PC only (`127.0.0.1`). Other computers cannot reach it and no firewall change is needed.
 
-## 4. Your first run (no keys, no setup)
+## 3. First run (no keys needed)
 
-1. The first start opens on **Chat**, with the task selector set to the flagship 15-step workflow and the model selector set to **K35 Simulation Engine**.
-2. Type what you want in the message box, for example `Plan the launch of our hydration product`, and press **Enter** (or click the send button).
-3. Watch the agents work through the steps in the chat thread. Outputs marked **SIMULATION** are produced by the built-in simulator. They are clearly labelled and are not real AI calls.
-4. When a step needs your decision, the run pauses at an approval. Open **Approvals** in the sidebar (or the approval card in the thread) and choose **Approve and resume run**, **Request changes** or **Reject**.
-5. Every run is saved under **Conversations** in the left sidebar. Use the `...` button on a conversation to open it, rename it, run it again, archive or unarchive it, or delete it. Archived conversations move to the collapsible **Archived** group.
-6. Use the sidebar toggle at the top left to collapse the sidebar to a narrow icon rail, and click it again to expand.
+1. The chat opens with the flagship 15-step task and **K35 Simulation Engine** selected.
+2. Type an objective, for example `Plan the launch of our hydration product`, and press **Enter**.
+3. Watch the agents work in the chat. Outputs marked **SIMULATION** come from the built-in simulator and are not real AI calls.
+4. When a run needs your decision, open **Approvals** (or the card in the chat) and choose **Approve and resume run**, **Request changes** or **Reject**.
+5. Every run is saved under **Conversations** in the left sidebar. The `...` button on a conversation offers Open, Rename, Run again, Archive, Unarchive and Delete.
 
-## 5. Choose a task and a model in the composer
+## 4. Set up a real AI model
 
-The two dropdowns under the message box control what will run.
+Open **Settings** in the left sidebar. Everything about models is under **Configured providers**.
 
-**Task workflow**
+### 4.1 Try a model without any key
 
-| Task | Size | Good for |
-|---|---|---|
-| Market Research to Launch Plan | 15 steps, flagship | The full demo: research, strategy, review and launch plan with approvals |
-| Quick Research Brief | Short | Fast answers; the best fit for the keyless free models |
-| Approval-Gated Outreach | Short | Drafting outreach that stops for human approval before anything is sent |
+1. Find **Free Nemotron (No Key)**. It is already enabled and has three keyless models.
+2. Go to **Chat** and pick a model from the **AI model** dropdown in the composer.
+3. Use it for short tasks such as **Quick Research Brief**. The keyless gateway allows about one request every 45 seconds, so a long live run will be slow or fail with `402 FREE_LIMIT`.
 
-**AI model**
+### 4.2 Add a key to an existing provider
 
-- **K35 Simulation Engine** is the default. Everything is simulated, nothing leaves your PC, and no key is needed.
-- **Free models** are providers of kind "Free models (OpenAI-compatible)" that you have enabled.
-- **Your connected providers** are your own OpenAI-compatible, Anthropic, Gemini or Ollama providers.
+Use this for **Free Models (Pollinations)**, **OpenAI**, **Anthropic** or any provider already in the list.
 
-The small tag next to the selectors shows **SIMULATED** or **LIVE**. LIVE means real requests are sent to the provider you selected. A live run never silently falls back to the simulator: if the provider fails, the step is marked failed with the provider's error message.
+1. In **Settings**, find the provider under **Configured providers** and click **Edit**.
+2. Paste your API key into the **API key** field. If a key is already stored, leave the field empty to keep it.
+3. Check the **Base URL** and change the **Default model** if you want a different model ID.
+4. Tick **Provider enabled (used for runs and model routing)**.
+5. Click **Save changes**.
+6. Click **Test** on the provider row. The popup shows the status and latency.
+7. Go to **Chat** and pick the model in the **AI model** dropdown. If it is not listed yet, reload the page with **Ctrl+F5**.
 
-> Note: the keyless free gateway allows roughly one request every 45 seconds per network. A 15-step run makes many requests in a row, so use the Simulation Engine or a provider with your own key for the flagship workflow, and use the keyless models for the short Quick Research Brief task.
+For the **Free Models (Pollinations)** provider, a free key from `enter.pollinations.ai` unlocks the eight free-tier models with higher limits than the anonymous gateway.
 
-## 6. Configure models and API keys (Settings, Providers)
+### 4.3 Add your own provider (OpenRouter, Groq, Together, and others)
 
-Open **Settings** in the sidebar. The **Configured providers** card lists every model provider.
+1. In **Settings**, fill in the **Add model provider** card.
+2. **Name**: for example `OpenRouter`.
+3. **Kind**: `OpenAI-compatible` for most services, `Anthropic` for Claude, `Gemini` for Google, `Ollama (local)` for a local Ollama.
+4. **Base URL** and **Default model**: replace the preset with your provider's values, for example `https://openrouter.ai/api/v1` and `openai/gpt-4o-mini`. The Default model you enter appears in the chat dropdown.
+5. **API key**: paste your key. It is optional for local servers.
+6. Click **Add provider**, click **Test**, and make sure the provider is enabled.
+7. Go to **Chat** and choose the model under **Your connected providers**.
 
-### 6.1 What is preconfigured on a fresh install
+### 4.4 Use a local model with Ollama (no key)
 
-| Provider | Kind | Key | Default state |
-|---|---|---|---|
-| Free Nemotron (No Key) | Free models (OpenAI-compatible) | Not required | Enabled. Three keyless models: Nemotron 3.5 Lightning (openai-fast), OVH Reasoning, GPT-OSS |
-| Free Models (Pollinations) | Free models (OpenAI-compatible) | Free Pollinations key recommended | Enabled. Eight free-tier models (Nemotron 3.5 Lightning and Ultra, GLM 5.3 and Flash, Llama 3.3 70B, Kimi K3 and K2.6, Laguna XS) |
-| Pollinations Metered Models (key) | OpenAI-compatible | Paid Pollinations key with credits | Disabled. Only use these if you have pollen credits; they are metered, not free |
-| OpenAI (configure) | OpenAI-compatible | Your OpenAI key | Disabled |
-| Anthropic (configure) | Anthropic | Your Anthropic key | Disabled |
-| Local Ollama | Ollama | Not required (runs on your PC) | Disabled until Ollama is running |
-| K35 Simulation Engine | Simulator | Not required | Enabled |
+1. Install Ollama from `ollama.com` and run `ollama pull qwen2.5:7b` in a terminal.
+2. Keep Ollama running. Its address is `http://127.0.0.1:11434`.
+3. In **Settings**, click **Edit** on **Local Ollama**, set the Default model to the model you pulled, tick **Provider enabled** and save.
+4. Click **Test**, then pick the model in the chat dropdown.
 
-### 6.2 Add a key to a provider you already have
+### 4.5 About your keys
 
-1. Go to **Settings** and find the provider in **Configured providers**.
-2. Click **Edit** on that row.
-3. Paste your key into the **API key** field. The field is a password field. When a key is already stored it shows "Key stored encrypted - leave blank to keep it", so leaving it empty keeps the existing key.
-4. Check the **Base URL** and **Default model**. Change the default model to any model ID your account can use.
-5. Tick **Provider enabled (used for runs and model routing)** and click **Save changes**.
-6. Click **Test** on the row. A popup shows the status and latency. A working provider reports a connected or ok status.
-7. Go back to **Chat** and pick the provider's model from the **AI model** dropdown at the bottom of the composer. If the dropdown does not show it yet, reload the page.
-
-### 6.3 Add your own provider (OpenAI, OpenRouter, Groq, Together, LM Studio and others)
-
-1. In **Settings**, use the **Add model provider** card.
-2. **Name**: anything you recognise, for example `OpenRouter`.
-3. **Kind**: choose the protocol your provider speaks. The Base URL and Default model auto-fill from a sensible preset.
-   - `OpenAI-compatible` for OpenAI, OpenRouter, Groq, Together, LM Studio, vLLM and most others.
-   - `Anthropic` for Claude.
-   - `Gemini` for Google Gemini.
-   - `Ollama (local)` for a local Ollama server. The default Base URL is `http://127.0.0.1:11434`.
-   - `Free models (OpenAI-compatible)` for free-tier OpenAI-compatible endpoints.
-4. **Base URL** and **Default model**: replace the preset with your provider's values. For example OpenRouter uses `https://openrouter.ai/api/v1` and a model ID such as `openai/gpt-4o-mini`. The Default model you enter is the one that appears in the composer's AI model dropdown.
-5. **API key**: paste it here. It is optional for local servers such as Ollama or LM Studio that do not check a key.
-6. Click **Add provider**.
-7. Click **Test**, then enable the provider with **Enable** if it is not already enabled.
-8. Open **Chat** and select the new model under **Your connected providers**.
-
-### 6.4 Free and local options
-
-- **No key at all:** keep **Free Nemotron (No Key)** enabled and choose one of its three models. It is genuinely keyless but slow (about one request per 45 seconds). Short tasks only.
-- **Free Pollinations key:** create a free key at `enter.pollinations.ai` and paste it into **Free Models (Pollinations)** (click **Edit**). This unlocks the eight free-tier models with a higher limit than the anonymous gateway.
-- **Fully local with Ollama:** install Ollama from `ollama.com`, then run `ollama pull qwen2.5:7b` (or any model you like) in a terminal. Keep Ollama running. In K35 open **Settings**, click **Edit** on **Local Ollama**, make sure the Base URL is `http://127.0.0.1:11434`, set the Default model to the model you pulled, tick **Provider enabled** and save. Click **Test**, then pick the model in the composer. No key and no cloud calls.
-- **Metered models:** the **Pollinations Metered Models (key)** provider lists paid models. They need a Pollinations key with pollen credits and are disabled by default. They are metered, not free.
-
-### 6.5 Where keys are stored and how to remove one
-
-- Keys are encrypted before they are written to your local database and are never returned to the browser. The Settings table only shows "stored (encrypted)".
-- The encryption key lives next to the database in your data folder (`.secret.key`). Treat the whole data folder as sensitive.
-- K35 sends a key only to the Base URL configured for that provider. Your prompts are sent only to the model provider you selected.
+- Keys are encrypted before they are saved and are never shown in the browser. The table only says "stored (encrypted)".
+- Keys live in your data folder together with `.secret.key`. Treat that folder as private.
 - To remove a key, click **Edit**, tick **Remove the stored key**, then **Save changes**.
-- Keys are stored per workspace in the local database. Deleting the data folder removes them all.
+- Prompts go only to the model provider you selected. K35 has no telemetry.
 
-## 7. Settings and sidebar pages
+## 5. Chat basics
 
-| Page | What it is for |
-|---|---|
-| Chat (logo / New conversation) | Start runs, follow agent steps, approve or reject, read deliverables |
-| Overview | Workspace snapshot: runs, agent health and recent activity |
-| Agent Teams | Create and edit teams of agents |
-| Workflow Builder | Build and edit the node graph, steps and approval gates |
-| Runs and Tasks | History of every run, step status, checkpoints, retries and cancellation |
-| Approvals | The approval queue. Runs waiting for a human appear here |
-| Knowledge and Memory | Index documents, search them and manage memory entries |
-| Tools and Integrations | Registered tools, their permissions and execution history |
-| Evaluations | Test suites and scores for agent output quality |
-| Observability | Events, logs and audit trail |
-| Deployments | Workflow deployments and rollback |
-| Settings | Identity context, model providers, API keys and runtime info |
+- **Task workflow** (left dropdown in the composer): the flagship 15-step plan, **Quick Research Brief**, or **Approval-Gated Outreach**.
+- **AI model** (right dropdown): **K35 Simulation Engine**, **Free models**, or **Your connected providers**.
+- The tag next to the dropdowns shows **SIMULATED** or **LIVE**. A live run never silently falls back to the simulator; if the provider fails, the step shows the error.
+- Use the button at the top left to collapse the sidebar to icons, and click it again to expand.
 
-On **Settings** you will also find:
-
-- **Session / role (local demo)**: switch the acting user to preview what an admin, operator or viewer can do. There are no passwords; this is a local single-user context.
-- **Runtime** box: K35 version, operating system, Python version and logical CPU count.
-
-## 8. Data folder, backup, reset and uninstall
+## 6. Data, backup and uninstall
 
 | Item | Location |
 |---|---|
-| Data folder (default) | `C:\Users\<you>\AppData\Local\K35\data` |
-| Database | `K35.db` inside the data folder (SQLite; conversations, runs, approvals, settings, encrypted keys) |
-| Encryption key | `.secret.key` inside the data folder. Keep it with the database |
+| Data folder | `C:\Users\<you>\AppData\Local\K35\data` |
+| Database | `K35.db` and `.secret.key` inside the data folder |
 | Logs | `C:\Users\<you>\AppData\Local\K35\logs\k35.log` |
 
-- **Back up:** click **Stop K35**, copy the whole data folder somewhere safe, then start K35 again. Back up `.secret.key` together with `K35.db`, otherwise stored provider keys cannot be decrypted.
-- **Restore or move to a new PC:** stop K35, replace the data folder with your backup, start K35.
-- **Store data elsewhere:** create a shortcut to `K35.exe` and add `--data-dir "D:\K35Data"` to the shortcut Target, or launch `K35.exe --data-dir "D:\K35Data"` from a command line.
-- **Reset to a fresh workspace:** stop K35, rename the data folder (for example to `data-old`), then start K35. A new seeded workspace is created. Delete `data-old` when you are sure you no longer need it.
-- **Update to a newer version:** run the newer `K35-Setup-x.y.z.exe`. It replaces the program files and leaves your data folder untouched.
-- **Uninstall:** use **Settings > Apps > K35 > Uninstall**, or the **Uninstall K35** shortcut in the Start Menu. The uninstaller asks whether to delete your local K35 data. Answer **No** to keep conversations and keys for a later reinstall, or **Yes** to remove everything.
-- **Unattended uninstall that also wipes data (IT):** run `"C:\Users\<you>\AppData\Local\Programs\K35\unins000.exe" /VERYSILENT /DELETEDATA=1`. Without `/DELETEDATA=1`, a silent uninstall keeps the data folder. This permanently deletes conversations and saved API keys.
+- **Back up:** click **Stop K35**, copy the whole data folder, then start K35 again.
+- **Reset:** stop K35, rename the data folder, start K35. A fresh workspace is created.
+- **Update:** run the newer `K35-Setup-x.y.z.exe`. Your data folder is kept.
+- **Uninstall:** use **Settings > Apps > K35**, or the **Uninstall K35** shortcut. Answer **Yes** to also delete your local data, or **No** to keep it for a reinstall.
 
-## 9. Command line options (for IT and scripted installs)
-
-The installer accepts the standard Inno Setup switches, for example a silent per-user install:
-
-```
-K35-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-```
-
-`K35.exe` accepts:
+## 7. Command line (for IT)
 
 | Option | Effect |
 |---|---|
-| `--port 9000` | Listen on a specific port instead of the first free port from 8135 |
-| `--data-dir "D:\K35Data"` | Use a custom data folder instead of `%LOCALAPPDATA%\K35\data` |
-| `--no-browser` | Do not open the browser automatically |
-| `--headless` | Run without the control window. Stop it with Task Manager or `taskkill /IM K35.exe` |
-| `--version` | Show the version in a small dialog |
-| `--help` | Show the options in a small dialog |
+| `K35.exe --port 9000` | Listen on a specific port |
+| `K35.exe --data-dir "D:\K35Data"` | Use a custom data folder |
+| `K35.exe --no-browser` | Do not open the browser |
+| `K35.exe --headless` | Run without the control window |
 
-If K35 is already running, starting `K35.exe` again just opens the browser to the running copy. The current port, process ID and data folder are recorded in `%LOCALAPPDATA%\K35\runtime.json` while K35 is running.
+- Silent install: `K35-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+- Silent uninstall that keeps data: `"%LOCALAPPDATA%\Programs\K35\unins000.exe" /VERYSILENT`
+- Silent uninstall that also deletes data and keys: add `/DELETEDATA=1`
 
-## 10. Troubleshooting
+## 8. Troubleshooting
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| "Windows protected your PC" when starting the installer or K35 | The build is not code-signed | Click **More info**, then **Run anyway**. For wide distribution, sign the installer with a code-signing certificate |
-| Browser shows "can't reach this page" | K35 was stopped, or an old tab points at a previous port | Start K35 from the Start Menu and use **Open K35** in the control window. Check the address shown there |
-| The browser did not open | Default browser is missing or blocked | Click **Open K35** in the control window, or copy the address into a browser manually |
-| Port 8135 is in use | Another program (or a development server) owns the port | Nothing to do: K35 picks the next free port and shows it in the control window |
-| A live run fails with `HTTP 402 FREE_LIMIT` or `1 reply every 45 seconds` | The keyless anonymous gateway is rate limited | Use **K35 Simulation Engine**, use the short **Quick Research Brief** task, or add your own key (free Pollinations key, OpenRouter, OpenAI and so on) |
-| **Test** on a provider fails | Wrong Base URL, model ID or key, no internet, or a corporate proxy/VPN blocks the provider | Check the Base URL and Default model against the provider's documentation, paste the key again, and retry. Local Ollama needs the Ollama app running |
-| A model does not appear in the composer dropdown | The provider is disabled, or the page was open before the change | Enable the provider in **Settings**, then reload the page |
-| Blank page or stale interface after an update | Browser cache | Press **Ctrl+F5** to hard refresh |
-| Antivirus flags `K35.exe` | Unsigned PyInstaller executables are sometimes flagged heuristically | Allow it in your antivirus, or use a code-signed build. The source code is in the repository for inspection |
-| K35 does not start at all | Check the log | Open `%LOCALAPPDATA%\K35\logs\k35.log`; the last lines describe the failure |
-
-## 11. Privacy and security notes
-
-- K35 runs entirely on your PC and stores everything in the local data folder. It does not create accounts and sends no telemetry.
-- Network requests happen only when you choose a live model (prompts go to that provider), when you use a tool that fetches a URL, and when the interface loads its web fonts from Google Fonts. Offline, the interface falls back to system fonts.
-- All agent runs are labelled in the interface. Simulated output is always marked SIMULATION and is never presented as a real model response, deployment or metric.
-- The installer and executable are currently unsigned. Until they are code-signed, Windows SmartScreen shows a warning on first run.
+| Problem | Fix |
+|---|---|
+| "Windows protected your PC" | Click **More info**, then **Run anyway** (the build is not code-signed) |
+| Browser cannot reach the page | Start K35 from the Start Menu and use **Open K35** in the control window |
+| Port 8135 already in use | Nothing to do; K35 picks the next free port and shows it in the control window |
+| Live run fails with `402 FREE_LIMIT` | The keyless gateway is rate limited; use Simulation, the short Quick Research Brief task, or add your own key |
+| Provider **Test** fails | Check Base URL, Default model and key; check internet, VPN or proxy; for Ollama make sure it is running |
+| A model is missing from the dropdown | Enable the provider in **Settings**, then reload the page with **Ctrl+F5** |
+| K35 does not start | Read the log at `%LOCALAPPDATA%\K35\logs\k35.log` |
 
 ---
 
-Repository, source code and issue tracker: `https://github.com/ZAPISM/K35-pro`
+Source code and issues: https://github.com/ZAPISM/K35-pro
