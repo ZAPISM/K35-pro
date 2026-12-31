@@ -8,7 +8,9 @@ K35 is a local-first, human-supervised AI agent orchestration platform. You chat
    (attach them to a GitHub Release, or build them with the steps below).
 2. Double-click it. If Windows SmartScreen warns (the build is unsigned), click **More info**, then **Run anyway**.
 3. Keep the default folder and click **Install**, then **Finish**.
-4. K35 opens in your browser. The Start Menu has **K35**, **K35 Setup Guide** and **Uninstall K35**.
+4. With the **`.exe`** installer, K35 launches and opens in your browser automatically.
+   With the **`.msi`** installer, open **K35** from the Start Menu after setup finishes.
+   The Start Menu has **K35**, **K35 Setup Guide** and **Uninstall K35**.
 
 No Python, Node.js, database or admin rights are needed. It works offline in Simulation mode.
 
